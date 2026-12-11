@@ -1,0 +1,46 @@
+name: Build Android APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - name: Write google-services.json from secret
+        env:
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GS" ]; then echo "::error::Repo secret GOOGLE_SERVICES_JSON is missing (see README_ANDROID_HINDI.txt)"; exit 1; fi
+          printf '%s' "$GS" > android-app/app/google-services.json
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build debug APK
+        run: gradle -p android-app assembleDebug --no-daemon --stacktrace
+      - name: Checksum for provisioning QR
+        id: sum
+        run: |
+          APK=android-app/app/build/outputs/apk/debug/app-debug.apk
+          SUM=$(openssl dgst -sha256 -binary "$APK" | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+          echo "sum=$SUM" >> "$GITHUB_OUTPUT"
+          echo "### APK checksum (base64url SHA-256)" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`$SUM\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download URL: https://github.com/${{ github.repository }}/releases/download/latest/app-debug.apk" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish release "latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest android-app/app/build/outputs/apk/debug/app-debug.apk \
+            --title "Latest debug APK" --notes "Debug build. Checksum (base64url SHA-256): ${{ steps.sum.outputs.sum }}"
