@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RetailPay – Super Admin</title>
+<style>
+:root{--bg:#eaf0f5;--card:#fff;--ink:#13202d;--mute:#5a6b7b;--line:#d3dde6;--acc:#0b7a75;--accT:#fff;--bad:#b42318;--badBg:#fde8e6;--ok:#13795b;--okBg:#dcf4ea;--warn:#8a5a00;--warnBg:#fff1d0}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1620;--card:#17222e;--ink:#e6edf3;--mute:#98a8b8;--line:#2a3948;--acc:#3fc1b9;--accT:#06201e;--bad:#ff9b8f;--badBg:#3b1a17;--ok:#6fdcb4;--okBg:#12372b;--warn:#f3c66b;--warnBg:#3a2c0b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:14px}
+.wrap{max-width:1000px;margin:0 auto;display:grid;gap:14px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+h1,h2{margin:0 0 8px;font-size:1.15rem}.mute{color:var(--mute);font-size:.9rem}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+input,select,button{font:inherit;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px;min-height:44px}input,select{width:100%}
+button{font-weight:700;cursor:pointer;width:auto}button.p{background:var(--acc);color:var(--accT);border-color:var(--acc)}button.d{color:var(--bad);border-color:var(--bad)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.stat{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.stat b{font-size:1.25rem;display:block}
+.badge{font-size:.78rem;font-weight:700;padding:2px 10px;border-radius:99px}.ok{background:var(--okBg);color:var(--ok)}.bad{background:var(--badBg);color:var(--bad)}.warn{background:var(--warnBg);color:var(--warn)}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.btns button{flex:1 1 110px}.err{color:var(--bad);font-weight:700}.hide{display:none!important}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);max-width:420px;width:92%}dialog::backdrop{background:rgba(0,0,0,.5)}
+label{display:block;margin-top:8px;font-size:.9rem}#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;max-width:92%}
+.log div{padding:4px 0;border-bottom:1px solid var(--line);font-size:.85rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div id="cfg" class="card hide"><h2>Firebase config baaki hai</h2><p>Script ke upar <b>firebaseConfig</b> mein apni values paste karo (index.html wali hi).</p></div>
+<section id="login" class="card" style="max-width:420px;margin:30px auto;width:100%"><h1>Super Admin login</h1>
+<label>Email<input id="lE" type="email" autocomplete="username"></label><label>Password<input id="lP" type="password" autocomplete="current-password"></label>
+<p class="err" id="lErr" role="alert"></p><button class="p" id="lGo">Login</button></section>
+
+<main id="app" class="wrap hide">
+<header class="card row"><h1>Super Admin</h1><button id="bOut">Logout</button></header>
+<div class="grid" id="kpi"></div>
+
+<details class="card" id="cBox"><summary><b>Naya shop (retail partner) banao</b></summary>
+<div class="grid" style="margin-top:8px">
+<label>Shop / business ka naam<input id="nS" maxlength="80"></label><label>Owner ka naam<input id="nO" maxlength="60"></label>
+<label>Owner email (login)<input id="nE" type="email"></label><label>Phone (10 digit)<input id="nP" inputmode="numeric" maxlength="10"></label>
+<label>Plan<select id="nPl"></select></label><label>Device quota<input id="nQ" inputmode="numeric"></label>
+<label>Subscription expiry<input id="nX" type="date"></label><label>Notes<input id="nN" maxlength="120"></label></div>
+<p class="mute">Owner ke liye random password banta hai jo kisi ko dikhta nahi. Owner ko "password set karo" ka email jata hai.</p>
+<p class="err" id="nErr" role="alert"></p><button class="p" id="nGo">Shop banao + owner ko email bhejo</button></details>
+
+<section class="card"><div class="row"><h2>Partners</h2><span class="row"><input id="q" placeholder="Shop / owner / email" style="min-width:200px" aria-label="Search">
+<select id="fs" aria-label="Status filter"><option value="all">Sab</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="expired">Expired</option></select></span></div>
+<div id="shops" class="wrap" style="margin-top:8px"></div></section>
+
+<details class="card"><summary><b>Plan catalog (price / quota badlo)</b></summary><div id="plans" style="margin-top:8px"></div>
+<div class="btns"><button id="seed">Default plans banao (Free 1, Basic 10, Growth 50, Enterprise 250)</button></div>
+<p class="mute">Prices sirf sample hain (placeholder). Aap jo tay karo wahi lagao. Paise integer mein save hote hain.</p></details>
+
+<section class="card"><h2>Platform audit log (latest 20)</h2><div class="log" id="audit"></div></section>
+</main></div>
+
+<dialog id="dEdit"><h2 id="eT"></h2><label>Plan<select id="ePl"></select></label><label>Device quota<input id="eQ" inputmode="numeric"></label>
+<label>Subscription expiry<input id="eX" type="date"></label><p class="mute" id="eN"></p><div class="btns"><button class="p" id="eGo">Save</button><button id="eX2">Band karo</button></div></dialog>
+<dialog id="dRen"><h2 id="rT"></h2><p class="mute">Payment aapne bank/UPI mein khud check ki hai, tabhi record karo.</p>
+<label>Kitne mahine<select id="rM"><option>1</option><option>3</option><option>6</option><option>12</option></select></label>
+<label>Amount mila (₹)<input id="rA" inputmode="decimal"></label><label>UPI/Bank reference<input id="rR" maxlength="60"></label><label>Note<input id="rN" maxlength="100"></label>
+<p class="err" id="rErr"></p><div class="btns"><button class="p" id="rGo">Verify + renew</button><button id="rX">Band karo</button></div></dialog>
+<div id="toast" class="hide" role="status"></div>
+
+<script type="module">
+import {initializeApp,deleteApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,createUserWithEmailAndPassword,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,collection,onSnapshot,writeBatch,query,orderBy,limit,serverTimestamp,Timestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ===== Wahi Firebase config jo index.html mein dala hai =====
+const firebaseConfig={apiKey:"PASTE_API_KEY",authDomain:"PASTE_PROJECT_ID.firebaseapp.com",projectId:"PASTE_PROJECT_ID",appId:"PASTE_APP_ID"};
+// =============================================================
+
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const rs=p=>"₹"+((p||0)/100).toLocaleString("en-IN");
+const pad=n=>String(n).padStart(2,"0"),fmt=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const toast=t=>{const e=$("toast");e.textContent=t;e.classList.remove("hide");setTimeout(()=>e.classList.add("hide"),4000)};
+const fail=e=>{console.error(e);toast(e.code==="permission-denied"?"Permission nahi hai (rules ne roka).":(e.message||"Error"))};
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+function addMonths(date,n){const t=new Date(date.getFullYear(),date.getMonth()+n,1),l=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return new Date(t.getFullYear(),t.getMonth(),Math.min(date.getDate(),l),23,59,59)}
+const endOfDay=iso=>{const [y,m,d]=iso.split("-").map(Number);return new Date(y,m-1,d,23,59,59)};
+// status shown = suspended | expired (past expiry) | active
+const eff=s=>s.status==="suspended"?"suspended":(s.subscriptionExpiry&&s.subscriptionExpiry.toMillis()<Date.now()?"expired":s.status);
+
+if(firebaseConfig.apiKey.startsWith("PASTE")){$("cfg").classList.remove("hide");$("login").classList.add("hide")}
+else{
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+let U=null,shops=[],plans=[],unsubs=[],ctx=null;
+const audit=(b,action,target,extra)=>b.set(doc(collection(db,"platformAuditLogs")),{actor:U.uid,actorEmail:U.email,action,target:target||null,extra:extra||null,at:serverTimestamp()});
+
+$("lGo").onclick=async()=>{$("lErr").textContent="";try{await signInWithEmailAndPassword(auth,$("lE").value.trim(),$("lP").value)}catch(e){$("lErr").textContent="Login nahi hua."}};
+$("bOut").onclick=()=>signOut(auth);
+onAuthStateChanged(auth,async u=>{
+ unsubs.forEach(f=>f());unsubs=[];U=u;
+ if(!u){$("app").classList.add("hide");$("login").classList.remove("hide");return}
+ try{
+  const a=await getDoc(doc(db,"platformAdmins",u.uid));
+  if(!a.exists()){$("lErr").textContent="Ye account Super Admin nahi hai.";await signOut(auth);return}
+  $("login").classList.add("hide");$("app").classList.remove("hide");
+  unsubs.push(onSnapshot(collection(db,"shops"),s=>{shops=s.docs.map(d=>({id:d.id,...d.data()}));renderKpi();renderShops()},fail));
+  unsubs.push(onSnapshot(collection(db,"platformPlans"),s=>{plans=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.deviceQuota-b.deviceQuota);renderPlans();fillPlanSel()},fail));
+  unsubs.push(onSnapshot(query(collection(db,"platformAuditLogs"),orderBy("at","desc"),limit(20)),s=>{
+   $("audit").innerHTML=s.docs.map(d=>{const x=d.data();return"<div>"+(x.at?x.at.toDate().toLocaleString("en-IN"):"...")+" · "+esc(x.actorEmail)+" · <b>"+esc(x.action)+"</b> "+esc(x.extra?JSON.stringify(x.extra):"")+"</div>"}).join("")||'<p class="mute">Abhi kuch nahi.</p>'},fail));
+ }catch(e){fail(e)}
+});
+
+function renderKpi(){
+ const c={active:0,suspended:0,expired:0},soon=Date.now()+7*864e5;let dev=0,exp=0;
+ shops.forEach(s=>{c[eff(s)]=(c[eff(s)]||0)+1;dev+=s.activeDevicesCount||0;if(s.subscriptionExpiry&&s.subscriptionExpiry.toMillis()<soon&&eff(s)==="active")exp++});
+ $("kpi").innerHTML=[["Total partners",shops.length],["Active",c.active],["Suspended",c.suspended],["Expired",c.expired],["Managed devices",dev],["7 din mein expire",exp]].map(x=>'<div class="stat"><span class="mute">'+x[0]+'</span><b>'+x[1]+'</b></div>').join("");
+}
+function renderShops(){
+ const q=$("q").value.trim().toLowerCase(),f=$("fs").value;
+ const rows=shops.filter(s=>(!q||[s.shopName,s.ownerName,s.email].some(v=>String(v||"").toLowerCase().includes(q)))&&(f==="all"||eff(s)===f));
+ $("shops").innerHTML=rows.length?rows.map(s=>{const st=eff(s),ex=s.subscriptionExpiry?s.subscriptionExpiry.toDate().toLocaleDateString("en-IN"):"-";
+  return'<article class="card"><div class="row"><b>'+esc(s.shopName)+'</b><span class="badge '+(st==="active"?"ok":"bad")+'">'+st.toUpperCase()+'</span></div>'
+  +'<p class="mute">'+esc(s.ownerName)+' · '+esc(s.email)+' · '+esc(s.phone)+'</p><p>Plan <b>'+esc(s.planId)+'</b> · Devices <b>'+(s.activeDevicesCount||0)+' / '+(s.deviceQuota||0)+'</b> · Expiry <b>'+ex+'</b></p>'
+  +(s.suspendedReason&&st==="suspended"?'<p class="mute">Reason: '+esc(s.suspendedReason)+'</p>':"")
+  +'<div class="btns" data-id="'+esc(s.id)+'"><button data-a="edit">Plan / quota</button><button class="p" data-a="renew">Renew</button>'
+  +(s.status==="suspended"?'<button data-a="react">Reactivate</button>':'<button class="d" data-a="susp">Suspend</button>')+'<button data-a="reset">Password email</button></div></article>'}).join(""):'<div class="mute">Koi partner nahi mila.</div>';
+}
+$("q").oninput=renderShops;$("fs").onchange=renderShops;
+$("shops").onclick=async e=>{
+ const b=e.target.closest("button[data-a]");if(!b)return;const s=shops.find(x=>x.id===b.parentElement.dataset.id);if(!s)return;
+ try{switch(b.dataset.a){
+  case"edit":openEdit(s);break;case"renew":openRenew(s);break;
+  case"susp":{const r=prompt("Suspend karne ka reason likho (zaroori):");if(!r||r.trim().length<3)return;const bt=writeBatch(db);
+   bt.update(doc(db,"shops",s.id),{status:"suspended",suspendedReason:r.trim(),suspendedAt:serverTimestamp()});audit(bt,"shop.suspend",s.id,{reason:r.trim()});await bt.commit();toast("Suspend ho gaya. Naye enrollment band, purane customer phones par koi asar nahi.");break}
+  case"react":{const bt=writeBatch(db);bt.update(doc(db,"shops",s.id),{status:"active",suspendedReason:null});audit(bt,"shop.reactivate",s.id);await bt.commit();toast("Reactivate ho gaya");break}
+  case"reset":await sendPasswordResetEmail(auth,s.email);toast("Password email bheja gaya: "+s.email);break;
+ }}catch(err){fail(err)}
+};
+
+// ---- plans ----
+function fillPlanSel(){const o=plans.filter(p=>p.active!==false).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' ('+p.deviceQuota+' devices, '+rs(p.pricePaise)+')</option>').join("")||'<option value="">Pehle plans banao</option>';
+ $("nPl").innerHTML=o;$("ePl").innerHTML=o;if(!$("nQ").value)planPick("nPl","nQ")}
+function planPick(sel,qin){const p=plans.find(x=>x.id===$(sel).value);if(p)$(qin).value=p.deviceQuota}
+$("nPl").onchange=()=>planPick("nPl","nQ");$("ePl").onchange=()=>planPick("ePl","eQ");
+function renderPlans(){
+ $("plans").innerHTML=plans.length?plans.map(p=>'<div class="grid" style="align-items:end;margin-bottom:8px" data-id="'+esc(p.id)+'"><div><b>'+esc(p.name)+'</b><br><span class="mute">'+esc(p.id)+'</span></div>'
+  +'<label>Price ₹/mahina<input data-f="price" inputmode="decimal" value="'+(p.pricePaise/100)+'"></label><label>Device quota<input data-f="quota" inputmode="numeric" value="'+p.deviceQuota+'"></label>'
+  +'<label style="display:flex;gap:8px;align-items:center"><input data-f="act" type="checkbox" style="width:24px;min-height:24px" '+(p.active!==false?"checked":"")+'> Active</label><button class="p" data-a="savep">Save</button></div>').join(""):'<p class="mute">Abhi koi plan nahi. Niche button se default plans banao.</p>';
+}
+$("plans").onclick=async e=>{const b=e.target.closest("button[data-a=savep]");if(!b)return;const r=b.parentElement,id=r.dataset.id;
+ const price=Math.round(parseFloat(r.querySelector("[data-f=price]").value)*100),q=parseInt(r.querySelector("[data-f=quota]").value,10);
+ if(!(price>=0)||!(q>=0))return toast("Price aur quota sahi likho");
+ try{const bt=writeBatch(db),old=plans.find(p=>p.id===id);bt.update(doc(db,"platformPlans",id),{pricePaise:price,deviceQuota:q,active:r.querySelector("[data-f=act]").checked,updatedAt:serverTimestamp()});
+  audit(bt,"plan.update",id,{before:{price:old.pricePaise,quota:old.deviceQuota},after:{price,quota:q}});await bt.commit();toast("Plan save ho gaya")}catch(er){fail(er)}};
+$("seed").onclick=async()=>{if(plans.length)return toast("Plans pehle se hain");
+ try{const bt=writeBatch(db);[["free","Free",0,1],["basic","Basic",49900,10],["growth","Growth",149900,50],["enterprise","Enterprise",499900,250]].forEach(p=>bt.set(doc(db,"platformPlans",p[0]),{name:p[1],pricePaise:p[2],deviceQuota:p[3],interval:"month",graceDays:7,active:true}));
+  audit(bt,"plans.seed",null);await bt.commit();toast("Default plans ban gaye")}catch(e){fail(e)}};
+
+// ---- create shop ----
+{const d=new Date();d.setDate(d.getDate()+30);$("nX").value=fmt(d)}
+$("nGo").onclick=async()=>{
+ const err=m=>{$("nErr").textContent=m};err("");
+ const v={shopName:$("nS").value.trim(),ownerName:$("nO").value.trim(),email:$("nE").value.trim().toLowerCase(),phone:$("nP").value.trim(),planId:$("nPl").value,quota:parseInt($("nQ").value,10),exp:$("nX").value};
+ if(v.shopName.length<2||v.ownerName.length<2)return err("Shop aur owner ka naam likho.");
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email))return err("Sahi email likho.");if(!/^\d{10}$/.test(v.phone))return err("Phone 10 digit ka ho.");
+ if(!v.planId)return err("Pehle plans banao.");if(!(v.quota>=0))return err("Quota sahi likho.");if(!v.exp)return err("Expiry date chuno.");
+ if(shops.some(s=>s.email===v.email))return err("Is email ka shop pehle se hai.");
+ $("nGo").disabled=true;let sec=null;
+ try{
+  sec=initializeApp(firebaseConfig,"sec"+Date.now());const sa=getAuth(sec);
+  const tmp=hex(crypto.getRandomValues(new Uint8Array(16)))+"Aa1!";           // never shown or stored
+  const cred=await createUserWithEmailAndPassword(sa,v.email,tmp);const ownerUid=cred.user.uid;await signOut(sa);
+  const sref=doc(collection(db,"shops")),bt=writeBatch(db);
+  bt.set(sref,{shopName:v.shopName,ownerName:v.ownerName,email:v.email,phone:v.phone,supportPhone:v.phone,upiId:"",planId:v.planId,deviceQuota:v.quota,activeDevicesCount:0,status:"active",
+   subscriptionExpiry:Timestamp.fromDate(endOfDay(v.exp)),notes:$("nN").value.trim(),ownerUid,createdAt:serverTimestamp(),createdBy:U.uid});
+  bt.set(doc(db,"shops",sref.id,"public","info"),{shopName:v.shopName,supportPhone:v.phone,upiId:""});
+  bt.set(doc(db,"users",ownerUid),{shopId:sref.id,role:"owner",active:true,name:v.ownerName,email:v.email});
+  audit(bt,"shop.create",sref.id,{shopName:v.shopName,plan:v.planId,quota:v.quota});await bt.commit();
+  await sendPasswordResetEmail(auth,v.email);
+  ["nS","nO","nE","nP","nN"].forEach(i=>$(i).value="");$("cBox").open=false;
+  toast("Shop ban gayi. Owner ko password set karne ka email gaya.");
+ }catch(e){err(e.code==="auth/email-already-in-use"?"Ye email pehle se Firebase mein hai.":(e.message||"Error"))}
+ finally{if(sec)deleteApp(sec).catch(()=>{});$("nGo").disabled=false}
+};
+
+// ---- edit plan/quota/expiry ----
+function openEdit(s){ctx=s;$("eT").textContent=s.shopName;fillPlanSel();$("ePl").value=s.planId;$("eQ").value=s.deviceQuota;
+ $("eX").value=s.subscriptionExpiry?fmt(s.subscriptionExpiry.toDate()):"";$("eN").textContent="Abhi "+(s.activeDevicesCount||0)+" devices hain. Quota kam karne par bhi purane devices chalte rahenge.";$("dEdit").showModal()}
+$("eX2").onclick=()=>$("dEdit").close();
+$("eGo").onclick=async()=>{const q=parseInt($("eQ").value,10);if(!(q>=0)||!$("eX").value)return toast("Quota aur expiry sahi bharo");
+ try{const bt=writeBatch(db);bt.update(doc(db,"shops",ctx.id),{planId:$("ePl").value,deviceQuota:q,subscriptionExpiry:Timestamp.fromDate(endOfDay($("eX").value))});
+  audit(bt,"shop.plan.change",ctx.id,{before:{plan:ctx.planId,quota:ctx.deviceQuota},after:{plan:$("ePl").value,quota:q}});await bt.commit();$("dEdit").close();toast("Save ho gaya")}catch(e){fail(e)}};
+
+// ---- manual renewal (idempotent: payment doc id = key) ----
+function openRenew(s){ctx={s,key:crypto.randomUUID()};$("rT").textContent="Renew – "+s.shopName;$("rErr").textContent="";$("dRen").showModal()}
+$("rX").onclick=()=>$("dRen").close();
+$("rGo").onclick=async()=>{
+ const amt=Math.round(parseFloat($("rA").value)*100),ref=$("rR").value.trim(),m=parseInt($("rM").value,10);
+ if(!(amt>=0)||isNaN(amt))return $("rErr").textContent="Amount likho (free ke liye 0).";if(amt>0&&ref.length<4)return $("rErr").textContent="Payment reference likho.";
+ $("rGo").disabled=true;
+ try{const s=ctx.s,cur=s.subscriptionExpiry?s.subscriptionExpiry.toDate():new Date(),base=cur>new Date()?cur:new Date(),next=addMonths(base,m),bt=writeBatch(db);
+  bt.set(doc(db,"shops",s.id,"subscriptionPayments",ctx.key),{amount:amt,months:m,reference:ref,note:$("rN").value.trim(),verifiedBy:U.uid,verifiedByEmail:U.email,verifiedAt:serverTimestamp(),prevExpiry:s.subscriptionExpiry||null,newExpiry:Timestamp.fromDate(next),planId:s.planId});
+  bt.update(doc(db,"shops",s.id),{subscriptionExpiry:Timestamp.fromDate(next)});audit(bt,"subscription.renew",s.id,{amount:amt,months:m,reference:ref});
+  await bt.commit();$("dRen").close();$("rA").value=$("rR").value=$("rN").value="";toast("Renew ho gaya: "+next.toLocaleDateString("en-IN")+" tak")}
+ catch(e){fail(e)}finally{$("rGo").disabled=false}};
+}
+</script>
+</body>
+</html>
+iptionExpiry.toMillis()<soon&&eff(s)==="active")exp++});
+ $("kpi").innerHTML=[["Total partners",shops.length],["Active",c.active],["Suspended",c.suspended],["Expired",c.expired],["Managed devices",dev],["7 din mein expire",exp]].map(x=>'<div class="stat"><span class="mute">'+x[0]+'</span><b>'+x[1]+'</b></div>').join("");
+}
+function renderShops(){
+ const q=$("q").value.trim().toLowerCase(),f=$("fs").value;
+ const rows=shops.filter(s=>(!q||[s.shopName,s.ownerName,s.email].some(v=>String(v||"").toLowerCase().includes(q)))&&(f==="all"||eff(s)===f));
+ $("shops").innerHTML=rows.length?rows.map(s=>{const st=eff(s),ex=s.subscriptionExpiry?s.subscriptionExpiry.toDate().toLocaleDateString("en-IN"):"-";
+  return'<article class="card"><div class="row"><b>'+esc(s.shopName)+'</b><span class="badge '+(st==="active"?"ok":"bad")+'">'+st.toUpperCase()+'</span></div>'
+  +'<p class="mute">'+esc(s.ownerName)+' · '+esc(s.email)+' · '+esc(s.phone)+'</p><p>Plan <b>'+esc(s.planId)+'</b> · Devices <b>'+(s.activeDevicesCount||0)+' / '+(s.deviceQuota||0)+'</b> · Expiry <b>'+ex+'</b></p>'
+  +(s.suspendedReason&&st==="suspended"?'<p class="mute">Reason: '+esc(s.suspendedReason)+'</p>':"")
+  +'<div class="btns" data-id="'+esc(s.id)+'"><button data-a="edit">Plan / quota</button><button class="p" data-a="renew">Renew</button>'
+  +(s.status==="suspended"?'<button data-a="react">Reactivate</button>':'<button class="d" data-a="susp">Suspend</button>')+'<button data-a="reset">Password email</button></div></article>'}).join(""):'<div class="mute">Koi partner nahi mila.</div>';
+}
+$("q").oninput=renderShops;$("fs").onchange=renderShops;
+$("shops").onclick=async e=>{
+ const b=e.target.closest("button[data-a]");if(!b)return;const s=shops.find(x=>x.id===b.parentElement.dataset.id);if(!s)return;
+ try{switch(b.dataset.a){
+  case"edit":openEdit(s);break;case"renew":openRenew(s);break;
+  case"susp":{const r=prompt("Suspend karne ka reason likho (zaroori):");if(!r||r.trim().length<3)return;const bt=writeBatch(db);
+   bt.update(doc(db,"shops",s.id),{status:"suspended",suspendedReason:r.trim(),suspendedAt:serverTimestamp()});audit(bt,"shop.suspend",s.id,{reason:r.trim()});await bt.commit();toast("Suspend ho gaya. Naye enrollment band, purane customer phones par koi asar nahi.");break}
+  case"react":{const bt=writeBatch(db);bt.update(doc(db,"shops",s.id),{status:"active",suspendedReason:null});audit(bt,"shop.reactivate",s.id);await bt.commit();toast("Reactivate ho gaya");break}
+  case"reset":await sendPasswordResetEmail(auth,s.email);toast("Password email bheja gaya: "+s.email);break;
+ }}catch(err){fail(err)}
+};
+
+// ---- plans ----
+function fillPlanSel(){const o=plans.filter(p=>p.active!==false).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' ('+p.deviceQuota+' devices, '+rs(p.pricePaise)+')</option>').join("")||'<option value="">Pehle plans banao</option>';
+ $("nPl").innerHTML=o;$("ePl").innerHTML=o;if(!$("nQ").value)planPick("nPl","nQ")}
+function planPick(sel,qin){const p=plans.find(x=>x.id===$(sel).value);if(p)$(qin).value=p.deviceQuota}
+$("nPl").onchange=()=>planPick("nPl","nQ");$("ePl").onchange=()=>planPick("ePl","eQ");
+function renderPlans(){
+ $("plans").innerHTML=plans.length?plans.map(p=>'<div class="grid" style="align-items:end;margin-bottom:8px" data-id="'+esc(p.id)+'"><div><b>'+esc(p.name)+'</b><br><span class="mute">'+esc(p.id)+'</span></div>'
+  +'<label>Price ₹/mahina<input data-f="price" inputmode="decimal" value="'+(p.pricePaise/100)+'"></label><label>Device quota<input data-f="quota" inputmode="numeric" value="'+p.deviceQuota+'"></label>'
+  +'<label style="display:flex;gap:8px;align-items:center"><input data-f="act" type="checkbox" style="width:24px;min-height:24px" '+(p.active!==false?"checked":"")+'> Active</label><button class="p" data-a="savep">Save</button></div>').join(""):'<p class="mute">Abhi koi plan nahi. Niche button se default plans banao.</p>';
+}
+$("plans").onclick=async e=>{const b=e.target.closest("button[data-a=savep]");if(!b)return;const r=b.parentElement,id=r.dataset.id;
+ const price=Math.round(parseFloat(r.querySelector("[data-f=price]").value)*100),q=parseInt(r.querySelector("[data-f=quota]").value,10);
+ if(!(price>=0)||!(q>=0))return toast("Price aur quota sahi likho");
+ try{const bt=writeBatch(db),old=plans.find(p=>p.id===id);bt.update(doc(db,"platformPlans",id),{pricePaise:price,deviceQuota:q,active:r.querySelector("[data-f=act]").checked,updatedAt:serverTimestamp()});
+  audit(bt,"plan.update",id,{before:{price:old.pricePaise,quota:old.deviceQuota},after:{price,quota:q}});await bt.commit();toast("Plan save ho gaya")}catch(er){fail(er)}};
+$("seed").onclick=async()=>{if(plans.length)return toast("Plans pehle se hain");
+ try{const bt=writeBatch(db);[["free","Free",0,1],["basic","Basic",49900,10],["growth","Growth",149900,50],["enterprise","Enterprise",499900,250]].forEach(p=>bt.set(doc(db,"platformPlans",p[0]),{name:p[1],pricePaise:p[2],deviceQuota:p[3],interval:"month",graceDays:7,active:true}));
+  audit(bt,"plans.seed",null);await bt.commit();toast("Default plans ban gaye")}catch(e){fail(e)}};
+
+// ---- create shop ----
+{const d=new Date();d.setDate(d.getDate()+30);$("nX").value=fmt(d)}
+$("nGo").onclick=async()=>{
+ const err=m=>{$("nErr").textContent=m};err("");
+ const v={shopName:$("nS").value.trim(),ownerName:$("nO").value.trim(),email:$("nE").value.trim().toLowerCase(),phone:$("nP").value.trim(),planId:$("nPl").value,quota:parseInt($("nQ").value,10),exp:$("nX").value};
+ if(v.shopName.length<2||v.ownerName.length<2)return err("Shop aur owner ka naam likho.");
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email))return err("Sahi email likho.");if(!/^\d{10}$/.test(v.phone))return err("Phone 10 digit ka ho.");
+ if(!v.planId)return err("Pehle plans banao.");if(!(v.quota>=0))return err("Quota sahi likho.");if(!v.exp)return err("Expiry date chuno.");
+ if(shops.some(s=>s.email===v.email))return err("Is email ka shop pehle se hai.");
+ $("nGo").disabled=true;let sec=null;
+ try{
+  sec=initializeApp(firebaseConfig,"sec"+Date.now());const sa=getAuth(sec);
+  const tmp=hex(crypto.getRandomValues(new Uint8Array(16)))+"Aa1!";           // never shown or stored
+  const cred=await createUserWithEmailAndPassword(sa,v.email,tmp);const ownerUid=cred.user.uid;await signOut(sa);
+  const sref=doc(collection(db,"shops")),bt=writeBatch(db);
+  bt.set(sref,{shopName:v.shopName,ownerName:v.ownerName,email:v.email,phone:v.phone,supportPhone:v.phone,upiId:"",planId:v.planId,deviceQuota:v.quota,activeDevicesCount:0,status:"active",
+   subscriptionExpiry:Timestamp.fromDate(endOfDay(v.exp)),notes:$("nN").value.trim(),ownerUid,createdAt:serverTimestamp(),createdBy:U.uid});
+  bt.set(doc(db,"shops",sref.id,"public","info"),{shopName:v.shopName,supportPhone:v.phone,upiId:""});
+  bt.set(doc(db,"users",ownerUid),{shopId:sref.id,role:"owner",active:true,name:v.ownerName,email:v.email});
+  audit(bt,"shop.create",sref.id,{shopName:v.shopName,plan:v.planId,quota:v.quota});await bt.commit();
+  await sendPasswordResetEmail(auth,v.email);
+  ["nS","nO","nE","nP","nN"].forEach(i=>$(i).value="");$("cBox").open=false;
+  toast("Shop ban gayi. Owner ko password set karne ka email gaya.");
+ }catch(e){err(e.code==="auth/email-already-in-use"?"Ye email pehle se Firebase mein hai.":(e.message||"Error"))}
+ finally{if(sec)deleteApp(sec).catch(()=>{});$("nGo").disabled=false}
+};
+
+// ---- edit plan/quota/expiry ----
+function openEdit(s){ctx=s;$("eT").textContent=s.shopName;fillPlanSel();$("ePl").value=s.planId;$("eQ").value=s.deviceQuota;
+ $("eX").value=s.subscriptionExpiry?fmt(s.subscriptionExpiry.toDate()):"";$("eN").textContent="Abhi "+(s.activeDevicesCount||0)+" devices hain. Quota kam karne par bhi purane devices chalte rahenge.";$("dEdit").showModal()}
+$("eX2").onclick=()=>$("dEdit").close();
+$("eGo").onclick=async()=>{const q=parseInt($("eQ").value,10);if(!(q>=0)||!$("eX").value)return toast("Quota aur expiry sahi bharo");
+ try{const bt=writeBatch(db);bt.update(doc(db,"shops",ctx.id),{planId:$("ePl").value,deviceQuota:q,subscriptionExpiry:Timestamp.fromDate(endOfDay($("eX").value))});
+  audit(bt,"shop.plan.change",ctx.id,{before:{plan:ctx.planId,quota:ctx.deviceQuota},after:{plan:$("ePl").value,quota:q}});await bt.commit();$("dEdit").close();toast("Save ho gaya")}catch(e){fail(e)}};
+
+// ---- manual renewal (idempotent: payment doc id = key) ----
+function openRenew(s){ctx={s,key:crypto.randomUUID()};$("rT").textContent="Renew – "+s.shopName;$("rErr").textContent="";$("dRen").showModal()}
+$("rX").onclick=()=>$("dRen").close();
+$("rGo").onclick=async()=>{
+ const amt=Math.round(parseFloat($("rA").value)*100),ref=$("rR").value.trim(),m=parseInt($("rM").value,10);
+ if(!(amt>=0)||isNaN(amt))return $("rErr").textContent="Amount likho (free ke liye 0).";if(amt>0&&ref.length<4)return $("rErr").textContent="Payment reference likho.";
+ $("rGo").disabled=true;
+ try{const s=ctx.s,cur=s.subscriptionExpiry?s.subscriptionExpiry.toDate():new Date(),base=cur>new Date()?cur:new Date(),next=addMonths(base,m),bt=writeBatch(db);
+  bt.set(doc(db,"shops",s.id,"subscriptionPayments",ctx.key),{amount:amt,months:m,reference:ref,note:$("rN").value.trim(),verifiedBy:U.uid,verifiedByEmail:U.email,verifiedAt:serverTimestamp(),prevExpiry:s.subscriptionExpiry||null,newExpiry:Timestamp.fromDate(next),planId:s.planId});
+  bt.update(doc(db,"shops",s.id),{subscriptionExpiry:Timestamp.fromDate(next)});audit(bt,"subscription.renew",s.id,{amount:amt,months:m,reference:ref});
+  await bt.commit();$("dRen").close();$("rA").value=$("rR").value=$("rN").value="";toast("Renew ho gaya: "+next.toLocaleDateString("en-IN")+" tak")}
+ catch(e){fail(e)}finally{$("rGo").disabled=false}};
+}
+</script>
+</body>
+                                                                                                                                                                 </html>
+  
