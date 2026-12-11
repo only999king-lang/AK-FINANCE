@@ -197,10 +197,13 @@ async function showQr(c){
    "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE":{s:shopId,c:c.id,t:c.enrollTokenId}
   };
   const text=prov?JSON.stringify(payload):code;
-  info("Setup QR – "+c.name,
-   "<div style='background:#fff;padding:18px;border-radius:12px;display:flex;justify-content:center;margin:10px auto;width:fit-content'><div id='qrBox'></div></div>"
+  $("iT").textContent="Setup QR – "+c.name;
+  $("iB").innerHTML="<div style='background:#fff;padding:18px;border-radius:12px;display:flex;justify-content:center;margin:10px auto;width:fit-content'><div id='qrBox'></div></div>"
    +"<p class='mute'>"+(prov?"Ye factory-reset phone ka setup QR hai. Phone ko Wi-Fi se jodo, welcome screen par 6 baar tap karke QR scan karo.":"APK URL aur checksum Shop profile mein bharo, tab setup QR banega. Abhi sirf enrollment code dikh raha hai.")+"</p>"
-   +"<label>Enrollment code<input readonly value='"+esc(code)+"'></label>");
+   +"<label>Enrollment code<input readonly value='"+esc(code)+"'></label>"
+   +"<div class='btns'><button id='iX2'>Band karo</button></div>";
+  $("iX2").onclick=()=>$("dInfo").close();
+  $("dInfo").showModal();
   const box=document.getElementById("qrBox");
   if(typeof QRCode!=="undefined"){
    new QRCode(box,{text,width:340,height:340,correctLevel:QRCode.CorrectLevel.L});
@@ -211,7 +214,7 @@ async function showQr(c){
   console.error(e);
   toast("QR error: "+(e.message||e));
  }
- }
+                                                                                  }
 // ---- add customer ----
 $("cAdd").onclick=async()=>{
  const err=m=>{$("cErr").textContent=m};err("");
