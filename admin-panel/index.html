@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RetailPay – Shop Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#eaf0f5;--card:#fff;--ink:#13202d;--mute:#5a6b7b;--line:#d3dde6;--acc:#0b7a75;--accT:#fff;--bad:#b42318;--badBg:#fde8e6;--ok:#13795b;--okBg:#dcf4ea;--warn:#8a5a00;--warnBg:#fff1d0}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1620;--card:#17222e;--ink:#e6edf3;--mute:#98a8b8;--line:#2a3948;--acc:#3fc1b9;--accT:#06201e;--bad:#ff9b8f;--badBg:#3b1a17;--ok:#6fdcb4;--okBg:#12372b;--warn:#f3c66b;--warnBg:#3a2c0b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:14px}
+.wrap{max-width:1000px;margin:0 auto;display:grid;gap:14px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+h1,h2{margin:0 0 8px;font-size:1.15rem}.mute{color:var(--mute);font-size:.9rem}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+input,select,button{font:inherit;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px;min-height:44px}input,select{width:100%}
+button{font-weight:700;cursor:pointer;width:auto}button.p{background:var(--acc);color:var(--accT);border-color:var(--acc)}button.d{color:var(--bad);border-color:var(--bad)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.stat{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.stat b{font-size:1.25rem;display:block}
+.bar{height:8px;background:var(--line);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.badge{font-size:.78rem;font-weight:700;padding:2px 10px;border-radius:99px}.ok{background:var(--okBg);color:var(--ok)}.bad{background:var(--badBg);color:var(--bad)}.warn{background:var(--warnBg);color:var(--warn)}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.btns button{flex:1 1 120px}
+.err{color:var(--bad);font-weight:700}.hide{display:none!important}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);max-width:420px;width:92%}
+dialog::backdrop{background:rgba(0,0,0,.5)}label{display:block;margin-top:8px;font-size:.9rem}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;max-width:92%}
+pre{white-space:pre-wrap;margin:0;font-size:.85rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div id="cfg" class="card hide"><h2>Firebase config baaki hai</h2><p>Is file mein <b>firebaseConfig</b> (script ke upar) mein apne Firebase ki values paste karo. Guide: README_SETUP_HINDI.txt</p></div>
+
+<section id="login" class="card" style="max-width:420px;margin:30px auto;width:100%">
+<h1>Shop login</h1><label>Email<input id="lE" type="email" autocomplete="username"></label>
+<label>Password<input id="lP" type="password" autocomplete="current-password"></label>
+<p class="err" id="lErr" role="alert"></p><button class="p" id="lGo">Login</button>
+</section>
+
+<main id="app" class="wrap hide">
+<header class="card"><div class="row"><div><h1 id="hShop">Shop</h1><span class="mute" id="hPlan"></span></div>
+<div class="btns"><button id="bProf">Shop profile</button><button id="bLog">Audit log</button><button id="bCsv">CSV export</button><button id="bOut">Logout</button></div></div>
+<div style="margin-top:8px"><div class="row mute"><span id="qTxt"></span><span id="qSt"></span></div><div class="bar"><i id="qBar" style="width:0"></i></div></div></header>
+
+<div class="grid" id="stats"></div>
+
+<details class="card" id="addBox"><summary><b>Naya customer + EMI calculator</b></summary>
+<div class="grid" style="margin-top:8px">
+<label>Naam<input id="cN" maxlength="80"></label><label>Mobile (10 digit)<input id="cM" inputmode="numeric" maxlength="10"></label>
+<label>Phone model<input id="cMd" maxlength="60"></label><label>IMEI (15 digit)<input id="cI" inputmode="numeric" maxlength="15"></label>
+<label>Phone ki price (₹)<input id="cP" inputmode="decimal"></label><label>Down payment (₹)<input id="cD" inputmode="decimal" placeholder="0"></label>
+<label>Kitne mahine (1–24)<input id="cMo" inputmode="numeric"></label><label>Interest % saal (agreement ke hisaab se)<input id="cR" inputmode="decimal" placeholder="0"></label>
+<label>Pehli EMI date<input id="cF" type="date"></label><label>Grace days<input id="cG" inputmode="numeric" value="3"></label>
+<label>Agreement reference<input id="cAg" maxlength="60" placeholder="jaise AGR-2027-001"></label></div>
+<div id="cPrev" class="mute" style="margin:10px 0"></div>
+<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="cOk" style="width:24px;min-height:24px"> Maine customer ko device management, lock/alarm/location ke baare mein samjha diya aur uski likhit sahmati le li hai.</label>
+<p class="err" id="cErr" role="alert"></p><button class="p" id="cAdd" style="margin-top:8px">Customer jodo</button></details>
+
+<div class="card"><div class="row"><input id="q" placeholder="Naam, mobile ya IMEI se dhundo" style="flex:1 1 220px" aria-label="Search">
+<select id="f" style="flex:0 1 160px" aria-label="Filter"><option value="all">Sab</option><option value="active">Active</option><option value="locked">Locked</option><option value="overdue">Overdue</option></select></div></div>
+<div id="list" class="wrap"></div>
+</main>
+</div>
+
+<dialog id="dPay"><h2>EMI payment likho</h2><p class="mute" id="dPayInfo"></p>
+<label>Amount (₹)<input id="pA" inputmode="decimal"></label><label>Mode<select id="pM"><option>Cash</option><option>UPI</option><option>Bank</option></select></label>
+<label>Note / reference<input id="pN" maxlength="80"></label><p class="err" id="pErr"></p>
+<div class="btns"><button class="p" id="pGo">Save payment</button><button id="pX">Band karo</button></div></dialog>
+<dialog id="dProf"><h2>Shop profile</h2><label>Shop ka naam<input id="sN" maxlength="80"></label><label>Support phone<input id="sP" maxlength="15"></label>
+<label>UPI ID<input id="sU" maxlength="60"></label><label>APK download URL (phone setup QR ke liye)<input id="sA" maxlength="300" placeholder="https://github.com/.../app-debug.apk"></label><label>APK checksum (SHA-256, base64url)<input id="sC" maxlength="80"></label><div class="btns"><button class="p" id="sGo">Save</button><button id="sX">Band karo</button></div></dialog>
+<dialog id="dInfo"><h2 id="iT"></h2><div id="iB"></div><div class="btns"><button id="iX">Band karo</button></div></dialog>
+<div id="toast" class="hide" role="status"></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,getDocs,collection,onSnapshot,writeBatch,query,orderBy,limit,serverTimestamp,increment,Timestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ===== Yahan apna Firebase config paste karo (Project settings > Your apps > Web app) =====
+const firebaseConfig={apiKey:"PASTE_API_KEY",authDomain:"PASTE_PROJECT_ID.firebaseapp.com",projectId:"PASTE_PROJECT_ID",appId:"PASTE_APP_ID"};
+// ==========================================================================================
+
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const rs=p=>"₹"+((p||0)/100).toLocaleString("en-IN");
+const pad=n=>String(n).padStart(2,"0");
+const fmtIso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const toast=t=>{const e=$("toast");e.textContent=t;e.classList.remove("hide");setTimeout(()=>e.classList.add("hide"),3500)};
+const fail=e=>{console.error(e);toast(e.code==="permission-denied"?"Permission nahi hai (rules ne roka).":(e.message||"Error"))};
+function addMonths(iso,i){const [y,m,d]=iso.split("-").map(Number);const t=new Date(y,m-1+i,1);const l=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return fmtIso(new Date(t.getFullYear(),t.getMonth(),Math.min(d,l)))}
+const dmy=iso=>{if(!iso)return"-";const [y,m,d]=iso.split("-");return d+"/"+m+"/"+y};
+const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n};
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+const sha=async s=>hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)));
+const token=()=>hex(crypto.getRandomValues(new Uint8Array(20)));
+
+// EMI maths in integer paise. Last installment absorbs rounding so total is exact.
+function calc(){
+ const p=Math.round(parseFloat($("cP").value)*100),dp=Math.round((parseFloat($("cD").value)||0)*100),mo=parseInt($("cMo").value,10),r=parseFloat($("cR").value)||0,f=$("cF").value;
+ if(!(p>0)||!(mo>=1&&mo<=24)||dp<0||dp>=p||r<0||!f)return null;
+ const fin=p-dp,it=Math.round(fin*r/100*mo/12),tot=fin+it,e=Math.floor(tot/mo),s=[];
+ for(let i=0;i<mo;i++)s.push({no:i+1,date:addMonths(f,i),amount:i<mo-1?e:tot-e*(mo-1)});
+ return{p,dp,fin,it,tot,mo,r,s};
+}
+// Allocation: payments clear oldest installment first. Overdue = installments past (due date + grace) not yet covered.
+function derive(sch,paid,grace){
+ const lim=new Date();lim.setDate(lim.getDate()-grace);const L=fmtIso(lim);
+ let cum=0,next=null,dueSo=0;
+ for(const s of sch){cum+=s.amount;if(cum>paid&&next===null)next=s.date;if(s.date<=L)dueSo=cum}
+ const tot=cum;return{paidTotal:paid,dueAmount:Math.max(0,tot-paid),nextDueDate:next||"DONE",overdueAmount:Math.max(0,dueSo-paid)};
+}
+function prev(){const c=calc(),o=$("cPrev");
+ if(!c){o.textContent="Price, mahine aur pehli date bharo, EMI yahin dikhegi.";return}
+ const l=c.s[c.s.length-1].amount;
+ o.innerHTML="Financed "+rs(c.fin)+" + interest "+rs(c.it)+" = <b>"+rs(c.tot)+"</b><br>Har mahine <b>"+rs(c.s[0].amount)+"</b>"+(l!==c.s[0].amount?" (aakhri EMI "+rs(l)+")":"")+"<br>"+c.s.map(x=>x.no+". "+dmy(x.date)+" → "+rs(x.amount)).join("<br>");
+}
+["cP","cD","cMo","cR","cF"].forEach(i=>{$(i).oninput=prev;$(i).onchange=prev});prev();
+
+if(firebaseConfig.apiKey.startsWith("PASTE")){$("cfg").classList.remove("hide");$("login").classList.add("hide")}
+else{
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+let U=null,shopId=null,role=null,shop=null,cust=[],unsubs=[];
+const sref=()=>doc(db,"shops",shopId),cref=id=>doc(db,"shops",shopId,"customers",id);
+const canManage=()=>role==="owner"||role==="manager";
+const audit=(b,action,target,extra)=>b.set(doc(collection(db,"shops",shopId,"auditLogs")),{actor:U.uid,actorEmail:U.email,action,target:target||null,extra:extra||null,at:serverTimestamp()});
+
+$("lGo").onclick=async()=>{$("lErr").textContent="";try{await signInWithEmailAndPassword(auth,$("lE").value.trim(),$("lP").value)}catch(e){$("lErr").textContent="Login nahi hua. Email/password check karo."}};
+$("bOut").onclick=()=>signOut(auth);
+onAuthStateChanged(auth,async u=>{
+ unsubs.forEach(f=>f());unsubs=[];U=u;
+ if(!u){$("app").classList.add("hide");$("login").classList.remove("hide");return}
+ try{
+  const m=await getDoc(doc(db,"users",u.uid));
+  if(!m.exists()||!m.data().active||!m.data().shopId){$("lErr").textContent="Ye account kisi shop se juda nahi hai. Super Admin se baat karo.";await signOut(auth);return}
+  shopId=m.data().shopId;role=m.data().role;
+  $("login").classList.add("hide");$("app").classList.remove("hide");
+  unsubs.push(onSnapshot(sref(),s=>{shop=s.data();renderHead()},fail));
+  unsubs.push(onSnapshot(query(collection(db,"shops",shopId,"customers"),orderBy("createdAt","desc")),s=>{cust=s.docs.map(d=>({id:d.id,...d.data()}));renderList()},fail));
+ }catch(e){fail(e)}
+});
+
+function renderHead(){
+ if(!shop)return;const q=shop.deviceQuota||0,a=shop.activeDevicesCount||0;
+ $("hShop").textContent=shop.shopName;const ex=shop.subscriptionExpiry&&shop.subscriptionExpiry.toDate();$("hPlan").textContent="Plan: "+shop.planId+" · Expiry: "+(ex?ex.toLocaleDateString("en-IN"):"-")+" · Role: "+role;
+ $("qTxt").textContent="Devices "+a+" / "+q;$("qBar").style.width=(q?Math.min(100,a/q*100):0)+"%";
+ $("qSt").innerHTML=shop.status==="active"?'<span class="badge ok">Shop active</span>':'<span class="badge bad">Shop '+esc(shop.status)+' (naye enrollment band)</span>';
+ $("bProf").classList.toggle("hide",!canManage());$("bLog").classList.toggle("hide",!canManage());
+}
+const online=c=>c.lastSeen&&(Date.now()-c.lastSeen<20*60000);
+function renderList(){
+ const t=cust.length,lk=cust.filter(c=>c.isLocked).length,od=cust.filter(c=>c.overdueAmount>0).length,pend=cust.reduce((s,c)=>s+(c.dueAmount||0),0);
+ $("stats").innerHTML=[["Total devices",t],["Active",t-lk],["Locked",lk],["Overdue",od],["Pending due",rs(pend)]].map(x=>'<div class="stat"><span class="mute">'+x[0]+'</span><b>'+x[1]+'</b></div>').join("");
+ const q=$("q").value.trim().toLowerCase(),f=$("f").value;
+ const rows=cust.filter(c=>(!q||[c.name,c.mobile,c.imei].some(v=>String(v||"").toLowerCase().includes(q)))&&(f==="all"||(f==="locked"&&c.isLocked)||(f==="active"&&!c.isLocked)||(f==="overdue"&&c.overdueAmount>0)));
+ $("list").innerHTML=rows.length?rows.map(card).join(""):'<div class="card mute">Koi customer nahi mila. Upar "Naya customer" se pehla customer jodo.</div>';
+}
+function card(c){
+ const m=canManage(),loc=c.location&&c.location.lat!=null?' · <a href="https://www.google.com/maps?q='+esc(c.location.lat)+','+esc(c.location.lng)+'" target="_blank" rel="noopener">Map</a>':"";
+ return '<article class="card"><div class="row"><b>'+esc(c.name)+'</b><span>'
+ +(c.deviceUid?(online(c)?'<span class="badge ok">Online</span> ':'<span class="badge warn">Offline</span> '):'<span class="badge warn">Enroll baaki</span> ')
+ +(c.isLocked?'<span class="badge bad">LOCKED</span>':'<span class="badge ok">ACTIVE</span>')+(c.overdueAmount>0?' <span class="badge bad">Overdue '+rs(c.overdueAmount)+'</span>':'')+'</span></div>'
+ +'<p class="mute">'+esc(c.mobile)+' · '+esc(c.model)+' · IMEI '+esc(c.imei)+'</p>'
+ +'<p>Pending <b>'+rs(c.dueAmount)+'</b> · Next EMI <b>'+(c.nextDueDate==="DONE"?"Sab clear":dmy(c.nextDueDate))+'</b></p>'
+ +'<p class="mute">Battery '+(c.battery??"-")+'% · Last seen '+(c.lastSeen?new Date(c.lastSeen).toLocaleString("en-IN"):"-")+loc+'</p>'
+ +'<div class="btns" data-id="'+esc(c.id)+'">'
+ +'<button class="p" data-a="pay">Record EMI</button><button data-a="ledger">Ledger</button>'
+ +(m?(c.isLocked?'<button class="p" data-a="unlock">Unlock</button>':'<button class="d" data-a="lock">Lock</button>')
+  +'<button data-a="ring">'+(c.playAlarm?"Stop alarm":"Ring")+'</button><button data-a="locate">Get location</button>'
+  +(c.deviceUid?'<button data-a="reenroll">Phone dobara enroll</button>':'<button data-a="qr">Enroll QR</button>')+'<button data-a="pin">Naya Recovery PIN</button><button class="d" data-a="del">Delete</button>':"")
+ +'</div></article>';
+}
+$("q").oninput=renderList;$("f").onchange=renderList;
+$("list").onclick=async e=>{
+ const b=e.target.closest("button[data-a]");if(!b)return;const id=b.parentElement.dataset.id,c=cust.find(x=>x.id===id);if(!c)return;
+ try{switch(b.dataset.a){
+  case"pay":openPay(c);break;case"ledger":await openLedger(c);break;
+  case"lock":case"unlock":{const bt=writeBatch(db);bt.update(cref(id),{isLocked:b.dataset.a==="lock"});audit(bt,"device."+b.dataset.a,id);await bt.commit();toast(b.dataset.a==="lock"?"Lock command bheja":"Unlock command bheja");break}
+  case"ring":{const bt=writeBatch(db);bt.update(cref(id),{playAlarm:!c.playAlarm});audit(bt,c.playAlarm?"device.alarm.stop":"device.alarm.start",id);await bt.commit();break}
+  case"locate":{const bt=writeBatch(db);bt.update(cref(id),{requestLocation:true});audit(bt,"device.locate.request",id);await bt.commit();toast("Location request bheji. Phone online hote hi jawab aayega.");break}
+  case"reenroll":if(confirm("Naya enrollment QR banega aur purana phone link hat jayega (phone reset ya badalne par). Continue?")){
+   const tk=token(),bt=writeBatch(db);bt.update(cref(id),{deviceUid:null,enrollTokenId:tk});
+   bt.set(doc(db,"shops",shopId,"enroll",tk),{customerId:id,claimedBy:null,expiresAt:Timestamp.fromMillis(Date.now()+7*864e5),createdBy:U.uid});
+   audit(bt,"device.reenroll",id);await bt.commit();showQr({...c,deviceUid:null,enrollTokenId:tk})}break;
+  case"qr":showQr(c);break;
+  case"pin":if(confirm("Naya PIN banega, purana band ho jayega. Continue?")){const pin=await newPin(id);info("Naya Recovery PIN","<p>Ye PIN abhi note kar lo, dobara nahi dikhega:</p><p style='font-size:2rem'><b>"+pin+"</b></p>")}break;
+  case"del":if(confirm(c.name+" ko delete karna hai? Payment history Firestore mein bachi rahegi.")){const bt=writeBatch(db);bt.delete(cref(id));bt.update(sref(),{activeDevicesCount:increment(-1)});audit(bt,"customer.delete",id,{name:c.name});await bt.commit();toast("Delete ho gaya")}break;
+ }}catch(err){fail(err)}
+};
+async function newPin(id){const pin=String(100000+rnd(900000)),salt=token().slice(0,16);const bt=writeBatch(db);bt.update(cref(id),{pinSalt:salt,pinHash:await sha(salt+pin)});audit(bt,"customer.pin.reset",id);await bt.commit();return pin}
+function info(t,h){$("iT").textContent=t;$("iB").innerHTML=h;$("dInfo").showModal()}
+$("iX").onclick=()=>$("dInfo").close();
+async function showQr(c){
+ const code=JSON.stringify({s:shopId,c:c.id,t:c.enrollTokenId});
+ let pub={};try{pub=(await getDoc(doc(db,"shops",shopId,"public","info"))).data()||{}}catch(e){}
+ const prov=pub.apkUrl&&pub.apkChecksum;
+ const text=prov?JSON.stringify({"android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME":"com.myshop.emilocker/.MyDeviceAdminReceiver","android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION":pub.apkUrl,"android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM":pub.apkChecksum,"android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE":{s:shopId,c:c.id,t:c.enrollTokenId}}):code;
+ info("Setup QR – "+esc(c.name),"<div id='qr' style='display:flex;justify-content:center;margin:10px'></div><p class='mute'>"+(prov?"Ye phone ke pehle setup (factory reset ke baad, welcome screen par 6 baar tap) ka QR hai. Isse phone managed ho jata hai. Ek hi customer ke liye, 7 din mein expire.":"Shop profile mein APK URL aur checksum bharoge tab phone setup QR banega. Abhi sirf neeche wala enrollment code hai.")+"</p><label>Enrollment code (app mein paste karne ke liye)<input readonly value='"+esc(code)+"'></label>");
+ new QRCode($("qr"),{text,width:260,height:260,correctLevel:QRCode.CorrectLevel.L})}
+
+// ---- add customer ----
+$("cAdd").onclick=async()=>{
+ const err=m=>{$("cErr").textContent=m};err("");
+ const n=$("cN").value.trim(),mob=$("cM").value.trim(),imei=$("cI").value.trim(),c=calc(),g=parseInt($("cG").value,10);
+ if(!canManage())return err("Sirf owner/manager customer jod sakte hain.");
+ if(n.length<2)return err("Naam likho.");if(!/^\d{10}$/.test(mob))return err("Mobile 10 digit ka ho.");
+ if(!/^\d{15}$/.test(imei))return err("IMEI 15 digit ka ho.");if(!c)return err("EMI details poori bharo (down payment price se kam ho).");
+ if(!(g>=0&&g<=30))return err("Grace days 0 se 30.");if(!$("cOk").checked)return err("Customer ki sahmati ka box tick karo.");
+ if(cust.some(x=>x.mobile===mob))return err("Is mobile ka customer pehle se hai.");
+ if(cust.some(x=>x.imei===imei))return err("Is IMEI ka device pehle se hai.");
+ if(!shop||shop.status!=="active")return err("Shop active nahi hai.");
+ if(!shop.subscriptionExpiry||shop.subscriptionExpiry.toMillis()<Date.now())return err("Subscription expire ho gayi hai. Naye enrollment band hain, purane customers par koi asar nahi.");
+ if((shop.activeDevicesCount||0)>=shop.deviceQuota)return err("Device quota full. Plan upgrade karo.");
+ $("cAdd").disabled=true;
+ try{
+  const ref=doc(collection(db,"shops",shopId,"customers")),tk=token(),pin=String(100000+rnd(900000)),salt=token().slice(0,16);
+  const d=derive(c.s,0,g),bt=writeBatch(db);
+  bt.set(ref,{shopId,name:n,mobile:mob,model:$("cMd").value.trim(),imei,price:c.p,downPayment:c.dp,interestRate:c.r,months:c.mo,totalPayable:c.tot,schedule:c.s,graceDays:g,...d,
+   isLocked:false,playAlarm:false,requestLocation:false,location:null,lastSeen:null,battery:null,deviceUid:null,enrollTokenId:tk,pinSalt:salt,pinHash:await sha(salt+pin),
+   agreementRef:$("cAg").value.trim(),agreementVersion:"v1",agreementConfirmedBy:U.uid,agreementConfirmedAt:serverTimestamp(),createdAt:serverTimestamp(),createdBy:U.uid});
+  bt.set(doc(db,"shops",shopId,"enroll",tk),{customerId:ref.id,claimedBy:null,expiresAt:Timestamp.fromMillis(Date.now()+7*864e5),createdBy:U.uid});
+  bt.update(sref(),{activeDevicesCount:increment(1)});audit(bt,"customer.create",ref.id,{name:n,total:c.tot,months:c.mo});
+  await bt.commit();
+  ["cN","cM","cMd","cI","cP","cD","cMo","cR","cF","cAg"].forEach(i=>$(i).value="");$("cOk").checked=false;prev();$("addBox").open=false;
+  info("Customer jud gaya","<p><b>Recovery PIN: <span style='font-size:1.6rem'>"+pin+"</span></b></p><p class='mute'>PIN sirf abhi dikhega (database mein sirf hash hai). Note kar lo. Customer ko tabhi do jab agreement ke hisaab se zaroori ho.</p>");
+ }catch(e){fail(e)}finally{$("cAdd").disabled=false}
+};
+
+// ---- payments ----
+let payCtx=null;
+function openPay(c){payCtx={c,key:crypto.randomUUID()};$("pErr").textContent="";$("pA").value=c.nextDueDate==="DONE"?"":"";
+ const nxt=(c.schedule||[]).find(s=>{let cum=0;for(const x of c.schedule){cum+=x.amount;if(x===s)return cum>c.paidTotal}});
+ $("dPayInfo").textContent=c.name+" · pending "+rs(c.dueAmount)+(nxt?" · agli EMI "+rs(nxt.amount):"");$("dPay").showModal()}
+$("pX").onclick=()=>$("dPay").close();
+$("pGo").onclick=async()=>{
+ const amt=Math.round(parseFloat($("pA").value)*100);if(!(amt>0))return $("pErr").textContent="Sahi amount likho.";
+ $("pGo").disabled=true;
+ try{const fresh=(await getDoc(cref(payCtx.c.id))).data(),paid=fresh.paidTotal+amt;
+  if(paid>fresh.totalPayable&&!confirm("Amount baaki se zyada hai. Phir bhi save karein?")){return}
+  const d=derive(fresh.schedule,paid,fresh.graceDays),bt=writeBatch(db),unlock=canManage()&&fresh.isLocked&&d.overdueAmount===0;
+  bt.set(doc(db,"shops",shopId,"customers",payCtx.c.id,"payments",payCtx.key),{kind:"payment",amount:amt,mode:$("pM").value,note:$("pN").value.trim(),date:Date.now(),by:U.uid,byEmail:U.email,receiptNo:"R-"+Date.now().toString(36).toUpperCase(),verified:false});
+  bt.update(cref(payCtx.c.id),unlock?{...d,isLocked:false}:d);audit(bt,"payment.create",payCtx.c.id,{amount:amt});
+  await bt.commit();$("dPay").close();$("pA").value="";$("pN").value="";
+  toast(unlock?"Payment save. Overdue clear, unlock bheja.":(fresh.isLocked&&d.overdueAmount===0?"Payment save. Manager ko unlock karna hoga.":"Payment save ho gayi."));
+ }catch(e){fail(e)}finally{$("pGo").disabled=false}};
+async function openLedger(c){
+ const s=await getDocs(query(collection(db,"shops",shopId,"customers",c.id,"payments"),orderBy("date","desc")));
+ const all=s.docs.map(d=>({id:d.id,...d.data()})),rev=new Set(all.filter(x=>x.kind==="reversal").map(x=>x.ref));
+ const h=all.length?all.map(p=>'<div class="row" style="border-bottom:1px solid var(--line);padding:6px 0"><span>'+new Date(p.date).toLocaleDateString("en-IN")+' · '+esc(p.mode)+' · '+esc(p.receiptNo||"")+'<br><span class="mute">'+esc(p.note||"")+(p.kind==="reversal"?" (reversal)":rev.has(p.id)?" (reversed)":"")+'</span></span><span>'+(p.kind==="reversal"?"-":"")+rs(p.amount)
+  +(p.kind==="payment"&&!rev.has(p.id)&&canManage()?' <button data-rev="'+esc(p.id)+'" data-amt="'+p.amount+'">Reverse</button>':"")+'</span></div>').join(""):'<p class="mute">Abhi koi payment nahi.</p>';
+ info("Ledger – "+c.name,h+'<p class="mute">Manual payment bank se verified nahi hoti. Galti ho to Reverse karo, delete nahi hota.</p>');
+ $("iB").onclick=async e=>{const b=e.target.closest("button[data-rev]");if(!b||!confirm("Is payment ko reverse karein?"))return;
+  try{const fresh=(await getDoc(cref(c.id))).data(),amt=Number(b.dataset.amt),d=derive(fresh.schedule,Math.max(0,fresh.paidTotal-amt),fresh.graceDays),bt=writeBatch(db);
+   bt.set(doc(db,"shops",shopId,"customers",c.id,"payments","rev_"+b.dataset.rev),{kind:"reversal",ref:b.dataset.rev,amount:amt,mode:"-",note:"Reversal",date:Date.now(),by:U.uid,byEmail:U.email});
+   bt.update(cref(c.id),d);audit(bt,"payment.reverse",c.id,{ref:b.dataset.rev});await bt.commit();$("dInfo").close();toast("Reverse ho gaya")}catch(er){fail(er)}}}
+
+// ---- profile + csv ----
+$("bProf").onclick=async()=>{$("sN").value=shop.shopName||"";$("sP").value=shop.supportPhone||"";$("sU").value=shop.upiId||"";
+ let pub={};try{pub=(await getDoc(doc(db,"shops",shopId,"public","info"))).data()||{}}catch(e){}
+ $("sA").value=pub.apkUrl||"";$("sC").value=pub.apkChecksum||"";$("dProf").showModal()};
+$("sX").onclick=()=>$("dProf").close();
+$("sGo").onclick=async()=>{const v={shopName:$("sN").value.trim(),supportPhone:$("sP").value.trim(),upiId:$("sU").value.trim()};
+ if(v.shopName.length<2)return toast("Shop ka naam likho");
+ const apk=$("sA").value.trim(),chk=$("sC").value.trim();
+ if(apk&&!/^https:\/\//.test(apk))return toast("APK URL https:// se shuru ho");
+ if(chk&&!/^[A-Za-z0-9_-]{43}$/.test(chk))return toast("Checksum 43 characters ka base64url hona chahiye");
+ try{const bt=writeBatch(db);bt.update(sref(),v);bt.set(doc(db,"shops",shopId,"public","info"),{...v,apkUrl:apk,apkChecksum:chk});audit(bt,"shop.profile.update",null);await bt.commit();$("dProf").close();toast("Save ho gaya")}catch(e){fail(e)}};
+$("bLog").onclick=async()=>{try{
+ const s=await getDocs(query(collection(db,"shops",shopId,"auditLogs"),orderBy("at","desc"),limit(30)));
+ info("Audit log (latest 30)",s.docs.map(d=>{const x=d.data();return"<div style='border-bottom:1px solid var(--line);padding:4px 0;font-size:.85rem'>"+(x.at?x.at.toDate().toLocaleString("en-IN"):"")+" · "+esc(x.actorEmail)+" · <b>"+esc(x.action)+"</b></div>"}).join("")||"<p class='mute'>Abhi kuch nahi.</p>")}catch(e){fail(e)}};
+$("bCsv").onclick=()=>{
+ const q=v=>{let s=String(v??"");if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const head=["Name","Mobile","Model","IMEI","Total","Paid","Pending","Overdue","Next EMI","Locked"];
+ const rows=cust.map(c=>[c.name,c.mobile,c.model,c.imei,c.totalPayable/100,c.paidTotal/100,c.dueAmount/100,c.overdueAmount/100,c.nextDueDate,c.isLocked?"Yes":"No"]);
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([[head,...rows].map(r=>r.map(q).join(",")).join("\n")],{type:"text/csv"}));a.download="customers.csv";a.click()};
+}
+</script>
+</body>
+</html>
