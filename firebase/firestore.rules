@@ -1,0 +1,94 @@
+rules_version = '2';
+// Stage 1 rules. Spark (free) plan: no Cloud Functions, so roles live in Firestore docs.
+// NOTE: ledger totals are computed by the shop panel (client). Rules guard WHO may write and WHICH fields.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function root() { return /databases/$(database)/documents; }
+    function isSuper() { return signedIn() && exists(/databases/$(database)/documents/platformAdmins/$(request.auth.uid)); }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function inShop(shopId) {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && me().shopId == shopId && me().active == true;
+    }
+    function canManage(shopId) { return inShop(shopId) && me().role in ['owner', 'manager']; }
+    function canCollect(shopId) { return inShop(shopId) && me().role in ['owner', 'manager', 'collector']; }
+    function shopDoc(shopId) { return get(/databases/$(database)/documents/shops/$(shopId)).data; }
+    function shopAfter(shopId) { return getAfter(/databases/$(database)/documents/shops/$(shopId)).data; }
+
+    match /platformAdmins/{uid} { allow read: if signedIn() && request.auth.uid == uid; allow write: if false; }
+    match /users/{uid} { allow read: if signedIn() && (request.auth.uid == uid || isSuper()); allow write: if isSuper(); }
+    match /platformPlans/{planId} { allow read: if signedIn(); allow write: if isSuper(); }
+    match /platformAuditLogs/{id} { allow read, create: if isSuper(); allow update, delete: if false; }
+
+    match /shops/{shopId} {
+      allow read: if isSuper() || inShop(shopId);
+      allow create, delete: if isSuper();
+      allow update: if isSuper() || (canManage(shopId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['shopName', 'supportPhone', 'upiId', 'activeDevicesCount'])
+        && request.resource.data.activeDevicesCount >= 0
+        && request.resource.data.activeDevicesCount <= resource.data.deviceQuota);
+
+      // Contact info the customer phone may read (no private data here).
+      match /public/{docId} { allow read: if signedIn(); allow write: if isSuper() || canManage(shopId); }
+
+      // One-time enrollment token. Secret token id = document id. Single use, expires.
+      match /enroll/{tokenId} {
+        allow get: if signedIn();
+        allow list: if false;
+        allow create, delete: if canManage(shopId);
+        allow update: if signedIn() && resource.data.claimedBy == null
+          && request.resource.data.claimedBy == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimedBy', 'claimedAt'])
+          && resource.data.expiresAt > request.time;
+      }
+
+      match /customers/{customerId} {
+        allow read: if isSuper() || canCollect(shopId) || (signedIn() && resource.data.deviceUid == request.auth.uid);
+        // Quota enforced here: device count must go up by exactly 1 in the same batch.
+        allow create: if canManage(shopId) && shopDoc(shopId).status == 'active' && shopDoc(shopId).subscriptionExpiry > request.time
+          && request.resource.data.shopId == shopId
+          && request.resource.data.deviceUid == null
+          && shopAfter(shopId).activeDevicesCount == shopDoc(shopId).activeDevicesCount + 1
+          && shopAfter(shopId).activeDevicesCount <= shopDoc(shopId).deviceQuota;
+        allow update: if
+          canManage(shopId)
+          // Collector: payment-derived fields only. Cannot lock/unlock.
+          || (canCollect(shopId) && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['paidTotal', 'dueAmount', 'nextDueDate', 'overdueAmount']))
+          // Phone: telemetry only. Phone can never write isLocked/playAlarm/schedule.
+          || (signedIn() && resource.data.deviceUid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['lastSeen', 'battery', 'location', 'requestLocation', 'lockAck', 'alarmAck']))
+          // Phone: one-time enrollment claim using the secret token.
+          || (signedIn() && resource.data.deviceUid == null
+              && request.resource.data.deviceUid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deviceUid', 'enrolledAt', 'agreementAcceptedAt'])
+              && get(/databases/$(database)/documents/shops/$(shopId)/enroll/$(resource.data.enrollTokenId)).data.claimedBy == null
+              && getAfter(/databases/$(database)/documents/shops/$(shopId)/enroll/$(resource.data.enrollTokenId)).data.claimedBy == request.auth.uid);
+        allow delete: if canManage(shopId) && shopAfter(shopId).activeDevicesCount == shopDoc(shopId).activeDevicesCount - 1;
+
+        // Immutable ledger: create only. Mistakes are fixed with a 'reversal' entry.
+        match /payments/{paymentId} {
+          allow read: if isSuper() || canCollect(shopId)
+            || (signedIn() && get(/databases/$(database)/documents/shops/$(shopId)/customers/$(customerId)).data.deviceUid == request.auth.uid);
+          allow create: if canCollect(shopId) && request.resource.data.amount is int && request.resource.data.amount > 0
+            && request.resource.data.kind in ['payment', 'reversal'] && request.resource.data.by == request.auth.uid;
+          allow update, delete: if false;
+        }
+      }
+
+      match /subscriptionPayments/{payId} {
+        allow read: if isSuper() || canManage(shopId);
+        allow create: if isSuper() && request.resource.data.amount is int && request.resource.data.amount >= 0;
+        allow update, delete: if false;
+      }
+
+      match /auditLogs/{eventId} {
+        allow read: if isSuper() || canManage(shopId);
+        allow create: if canCollect(shopId) && request.resource.data.actor == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+  }
+}
