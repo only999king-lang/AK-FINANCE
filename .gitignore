@@ -1,0 +1,9 @@
+node_modules/
+*.jks
+*.keystore
+keystore.properties
+local.properties
+google-services.json
+serviceAccount*.json
+.firebase/
+build/
